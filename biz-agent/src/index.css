@@ -1,0 +1,4 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+body{@apply bg-paper text-ink font-sans antialiased}
+:focus-visible{@apply outline-2 outline-offset-2 outline-forest-500}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

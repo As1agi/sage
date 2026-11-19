@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { NavLink, Outlet } from 'react-router-dom'
+import { LayoutDashboard, Sparkles, Wallet, Boxes, CalendarDays, BarChart3, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { business } from '../../data/mockData.js'
+
+const nav = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard }, { to: '/assistant', label: 'AI Assistant', icon: Sparkles },
+  { to: '/payments', label: 'Payments', icon: Wallet }, { to: '/inventory', label: 'Inventory', icon: Boxes },
+  { to: '/schedule', label: 'Schedule', icon: CalendarDays }, { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/settings', label: 'Settings', icon: Settings } ]
+const notes = ['Payment of KES 16,800 is pending approval', 'Bar soap is out of stock', 'Weekly report is ready']
+
+function Sidebar({ collapsed, onNavigate }) {
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-1 px-3 py-4">
+      {nav.map(({ to, label, icon: Icon }) => (
+        <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate} title={label}
+          className={({ isActive }) => `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+            isActive ? 'bg-white/15 text-white' : 'text-forest-200 hover:bg-white/10 hover:text-white'} ${collapsed ? 'justify-center' : ''}`}>
+          <Icon size={18} aria-hidden /> {!collapsed && label}
+        </NavLink>))}
+    </nav>)
+}
+
+export default function Layout() {
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobile, setMobile] = useState(false)
+  const [bell, setBell] = useState(false)
+  return (
+    <div className="flex min-h-screen">
+      <aside className={`hidden lg:flex flex-col bg-forest-800 transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-60'}`}>
+        <div className={`flex h-16 items-center px-5 font-display text-lg font-semibold text-white ${collapsed ? 'justify-center px-0' : ''}`}>
+          {collapsed ? 'D' : 'Duka AI'}</div>
+        <Sidebar collapsed={collapsed} />
+        <button onClick={() => setCollapsed(!collapsed)} aria-label="Toggle sidebar"
+          className="mx-3 mt-auto mb-4 flex items-center justify-center gap-2 rounded-lg py-2 text-sm text-forest-200 hover:bg-white/10">
+          {collapsed ? <PanelLeftOpen size={18} /> : <><PanelLeftClose size={18} /> Collapse</>}
+        </button>
+      </aside>
+
+      {mobile && (<div className="fixed inset-0 z-40 lg:hidden"><div className="absolute inset-0 bg-black/40" onClick={() => setMobile(false)} />
+        <aside className="relative h-full w-64 bg-forest-800">
+          <div className="flex h-16 items-center justify-between px-5 font-display text-lg font-semibold text-white">Duka AI
+            <button onClick={() => setMobile(false)} aria-label="Close menu"><X size={20} /></button></div>
+          <Sidebar onNavigate={() => setMobile(false)} /></aside></div>)}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-sage-200 bg-paper/90 px-4 backdrop-blur lg:px-8">
+          <button className="lg:hidden" onClick={() => setMobile(true)} aria-label="Open menu"><Menu size={22} /></button>
+          <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{business.name}</p><p className="text-xs text-mute">{business.type}</p></div>
+          <div className="relative">
+            <button onClick={() => setBell(!bell)} aria-label="Notifications" className="relative rounded-lg p-2 hover:bg-sage-100">
+              <Bell size={20} /><span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" /></button>
+            {bell && (<div className="absolute right-0 mt-2 w-72 rounded-xl border border-sage-200 bg-white p-2 shadow-lg">
+              {notes.map((n) => <p key={n} className="rounded-lg px-3 py-2 text-sm hover:bg-sage-50">{n}</p>)}</div>)}
+          </div>
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-forest-600 text-sm font-semibold text-white" aria-label="Profile">ZA</div>
+        </header>
+        <main className="flex-1 px-4 py-6 lg:px-8"><Outlet /></main>
+      </div>
+    </div>)
+}
