@@ -21,3 +21,7 @@ export const lowStock = [
 export const activity = [
   'Assistant prepared a payment request for Otieno Hardware', 'Stock of Bar soap reached zero',
   'Weekly report was generated on Sunday', 'Reminder created: Pay Kisumu Dairy Co-op' ]
+export const periods = {
+  today: { label: 'Revenue today', revenue: 71500, expenses: 24800, cash: 38200 },
+  week: { label: 'Revenue this week', revenue: 486500, expenses: 312800, cash: 214000 },
+  month: { label: 'Revenue this month', revenue: 1920000, expenses: 1210000, cash: 860000 } }

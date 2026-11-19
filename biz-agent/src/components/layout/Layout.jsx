@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { LayoutDashboard, Sparkles, Wallet, Boxes, CalendarDays, BarChart3, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Mic, Home, Wallet as WalletIcon, Boxes as BoxesIcon, MoreHorizontal, LayoutDashboard, Sparkles, Wallet, Boxes, CalendarDays, BarChart3, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { business } from '../../data/mockData.js'
+import VoiceSheet from '../assistant/VoiceSheet.jsx'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard }, { to: '/assistant', label: 'AI Assistant', icon: Sparkles },
@@ -26,6 +27,7 @@ export default function Layout() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobile, setMobile] = useState(false)
   const [bell, setBell] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
   return (
     <div className="flex min-h-screen">
       <aside className={`hidden lg:flex flex-col bg-forest-800 transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-60'}`}>
@@ -56,7 +58,17 @@ export default function Layout() {
           </div>
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-forest-600 text-sm font-semibold text-white" aria-label="Profile">ZA</div>
         </header>
-        <main className="flex-1 px-4 py-6 lg:px-8"><Outlet /></main>
+        <main className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-8"><Outlet context={{ openVoice: () => setVoiceOpen(true) }} /></main>
       </div>
+      <button onClick={() => setVoiceOpen(true)} aria-label="Ask Duka AI by voice"
+        className="fixed bottom-6 right-6 z-30 hidden h-14 w-14 items-center justify-center rounded-full bg-forest-600 text-white shadow-lg hover:bg-forest-700 lg:flex"><Mic size={24} /></button>
+      <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-end border-t border-sage-200 bg-white px-2 pb-2 pt-1 lg:hidden">
+        {[['/', 'Home', Home], ['/payments', 'Payments', WalletIcon]].map(([to, l, I]) => (
+          <NavLink key={to} to={to} end className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1 text-xs ${isActive ? 'text-forest-600 font-semibold' : 'text-mute'}`}><I size={20} />{l}</NavLink>))}
+        <button onClick={() => setVoiceOpen(true)} aria-label="Ask Duka AI by voice" className="-mt-6 mx-auto flex h-14 w-14 flex-col items-center justify-center rounded-full bg-forest-600 text-white shadow-lg ring-4 ring-white"><Mic size={24} /></button>
+        {[['/inventory', 'Stock', BoxesIcon], ['/settings', 'More', MoreHorizontal]].map(([to, l, I]) => (
+          <NavLink key={to} to={to} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1 text-xs ${isActive ? 'text-forest-600 font-semibold' : 'text-mute'}`}><I size={20} />{l}</NavLink>))}
+      </nav>
+      <VoiceSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </div>)
 }
