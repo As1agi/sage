@@ -1,6 +1,6 @@
-# VoiceDesk — Gemini Voice Command Pipeline
+# VoiceDesk / Duka AI — Gemini Business Agent
 
-A Flask + Jinja2 prototype that captures browser audio, transcribes it with Gemini, then converts the transcript into structured JSON commands. **It does not execute commands or connect to Collabit or PayHero.** The Payments item is a UI placeholder only.
+A Flask application that serves the Biz Agent React frontend and connects Gemini voice/text interpretation to the local payments ledger. Browser audio is transcribed with Gemini and the resulting command is executed through the payments service. PayHero integration status is exposed by the API.
 
 ## What changed
 
@@ -8,7 +8,7 @@ A Flask + Jinja2 prototype that captures browser audio, transcribes it with Gemi
 - Added an automatic fallback: if the primary transcription call errors or returns an empty response, the uploaded audio is sent to `GEMINI_TRANSCRIBE_FALLBACK_MODEL` (default `gemini-3.8-flash`) with an explicit transcription-only instruction.
 - The fallback uses the documented `client.models.generate_content(model=..., contents=[uploaded_file, prompt])` audio-file pattern.
 - Added resilient response-text extraction, structured errors, request IDs, provider error classification, cleanup of temporary local and Gemini files, audio-size/type checks, and a text-only test endpoint.
-- Redesigned the responsive UI with a collapsible sidebar containing Assistant and Payments. Payments is deliberately marked as not connected.
+- Redesigned the responsive biz-agent UI with live Dashboard, Payments, and Assistant routes.
 
 ## Install
 
@@ -20,6 +20,7 @@ cp .env.example .env
 ```
 
 Add your Gemini API key to `.env`.
+Use `.env.example` as the configuration template. For Vite-specific voice settings, copy `biz-agent/.env.example` to `biz-agent/.env`.
 
 ## Run
 

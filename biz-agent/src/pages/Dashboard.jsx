@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { Plus, Archive, Receipt, Clock, Users, BarChart3, IdCard, CreditCard, Sparkles, Mic } from 'lucide-react'
 import Card from '../components/ui/Card.jsx'
-import { business, periods, cashflow, summary } from '../data/mockData.js'
+import { business as fallbackBusiness, periods as fallbackPeriods } from '../data/mockData.js'
+import { api } from '../services/api.js'
 import { kes, kesShort } from '../utils/format.js'
 
 const tabs = [['today', 'Today'], ['week', '7 days'], ['month', '30 days']]
@@ -13,8 +14,19 @@ const actions = [
 
 export default function Dashboard() {
   const [tab, setTab] = useState('today')
+  const [dashboards, setDashboards] = useState({})
+  const [loading, setLoading] = useState(true)
   const { openVoice } = useOutletContext()
-  const p = periods[tab], m = periods.month
+  useEffect(() => {
+    Promise.all(['today', 'week', 'month'].map((period) => api(`/api/dashboard?period=${period}`).then((data) => [period, data])))
+      .then((entries) => setDashboards(Object.fromEntries(entries)))
+      .finally(() => setLoading(false))
+  }, [])
+  const live = dashboards[tab]
+  const liveMonth = dashboards.month
+  const p = live ? { label: live.label, revenue: live.money_in, expenses: live.money_out, cash: live.net } : fallbackPeriods[tab]
+  const m = liveMonth ? { revenue: liveMonth.money_in, expenses: liveMonth.money_out } : fallbackPeriods.month
+  const business = live?.business || fallbackBusiness
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <section className="rounded-3xl bg-forest-700 px-5 pb-12 pt-5 text-white">
