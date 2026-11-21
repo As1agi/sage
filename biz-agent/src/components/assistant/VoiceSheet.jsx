@@ -3,7 +3,7 @@ import { Mic, Square, X, Send } from 'lucide-react'
 import { voice } from '../../services/voice/voiceService.js'
 import { sendMessage } from '../../services/mockAIService.js'
 
-const prompts = ['How much did I make today?', 'Show me pending payments', 'How much stock do I have?', 'Remind me to pay my supplier tomorrow']
+const prompts = ['How much did I make today?', 'Show me pending payments', 'Pay Kisumu Dairy 16800 now', 'Request 5000 from Otieno Hardware']
 const labels = { idle: 'Tap the mic and speak', listening: 'Listening…', processing: 'Thinking…', speaking: 'Speaking…', error: 'Something went wrong' }
 
 export default function VoiceSheet({ open, onClose }) {

@@ -1,17 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Link, useOutletContext } from 'react-router-dom'
+import { useOutletContext } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
-import { Plus, Archive, Receipt, Clock, Users, BarChart3, IdCard, CreditCard, Sparkles, Mic } from 'lucide-react'
+import { Sparkles, Mic } from 'lucide-react'
 import Card from '../components/ui/Card.jsx'
 import { business as fallbackBusiness, periods as fallbackPeriods } from '../data/mockData.js'
 import { api } from '../services/api.js'
 import { kes, kesShort } from '../utils/format.js'
 
 const tabs = [['today', 'Today'], ['week', '7 days'], ['month', '30 days']]
-const actions = [
-  ['Log sale', Plus, '/payments', true], ['Add stock', Archive, '/inventory'], ['Add expense', Receipt, '/payments'], ['Hold order', Clock, '/payments'],
-  ['Customers', Users, '/payments'], ['Reports', BarChart3, '/reports'], ['Staff', IdCard, '/settings'], ['View debts', CreditCard, '/payments'] ]
-
 export default function Dashboard() {
   const [tab, setTab] = useState('today')
   const [dashboards, setDashboards] = useState({})
@@ -40,13 +36,6 @@ export default function Dashboard() {
         <p className="mt-1 font-display text-4xl font-bold">{kes(p.revenue)}</p>
         <div className="mt-3 h-1 w-10 rounded bg-amber-400" /><p className="mt-2 text-sm text-forest-200">Cash <span className="font-semibold text-white">{kes(p.cash)}</span></p>
       </section>
-
-      <Card className="-mt-10 mx-2 p-4 shadow-sm">
-        <div className="grid grid-cols-4 gap-y-4">
-          {actions.map(([l, I, to, primary]) => (
-            <Link key={l} to={to} className="flex flex-col items-center gap-1.5 text-center text-xs">
-              <span className={`flex h-12 w-12 items-center justify-center rounded-xl ${primary ? 'bg-forest-600 text-white' : 'bg-sage-100 text-forest-700'}`}><I size={20} /></span>{l}</Link>))}</div>
-      </Card>
 
       <button onClick={openVoice} className="flex w-full items-center gap-3 rounded-xl border border-forest-200 bg-forest-50 px-4 py-3 text-left text-sm text-forest-800 hover:bg-forest-100">
         <Sparkles size={18} className="text-forest-500" /><span className="flex-1">Ask Duka AI. Tap and say "How much did I make today?"</span><Mic size={18} /></button>

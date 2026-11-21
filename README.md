@@ -22,6 +22,24 @@ cp .env.example .env
 Add your Gemini API key to `.env`.
 Use `.env.example` as the configuration template. For Vite-specific voice settings, copy `biz-agent/.env.example` to `biz-agent/.env`.
 
+For PayHero M-Pesa STK Push payments, add your PayHero API username and password plus the
+registered channel ID to `.env`:
+
+```env
+PAYHERO_API_USERNAME=your-api-username
+PAYHERO_API_PASSWORD=your-api-password
+PAYHERO_CHANNEL_ID=133
+PAYHERO_CALLBACK_URL=https://your-public-domain.example/api/payments/payhero/callback
+PAYHERO_API_BASE_URL=https://backend.payhero.co.ke
+PAYHERO_PROVIDER=m-pesa
+PAYHERO_CREDENTIAL_ID=
+PAYHERO_REQUEST_TIMEOUT_SECONDS=20
+```
+
+You may instead paste the complete Basic Authorization token supplied by PayHero as
+`PAYHERO_AUTH_TOKEN=Basic <authorization-token>`. Keep both the credentials and callback URL
+on the server; never expose them in Vite/browser code.
+
 ## Run
 
 ```bash

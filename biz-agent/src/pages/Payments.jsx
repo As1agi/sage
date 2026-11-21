@@ -43,8 +43,12 @@ export default function Payments() {
     setBusy(payment.id)
     setNotice('')
     try {
-      await api(`/api/payments/${payment.id}/${action}`, { method: action === 'cancel' ? 'POST' : 'POST' })
-      setNotice(action === 'record' ? `Payment to ${payment.party_name} processed.` : `Payment to ${payment.party_name} cancelled.`)
+      const result = await api(`/api/payments/${payment.id}/${action}`, { method: 'POST' })
+      setNotice(action === 'record'
+        ? (result.message || (payment.direction === 'in'
+          ? `M-Pesa STK push sent to ${payment.party_name}.`
+          : `M-Pesa payment to ${payment.party_name} initiated.`))
+        : `Payment to ${payment.party_name} cancelled.`)
       await load()
     } catch (err) { setError(err.message) }
     finally { setBusy(null) }
@@ -94,7 +98,9 @@ export default function Payments() {
                 <p className="font-semibold">{kes(payment.amount)}</p>
               </div>
               <div className="mt-3 flex gap-2">
-                <button disabled={busy === payment.id} onClick={() => run(payment, 'record')} className="rounded-lg bg-forest-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Pay now</button>
+                <button disabled={busy === payment.id} onClick={() => run(payment, 'record')} className="rounded-lg bg-forest-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+                  {payment.direction === 'in' ? 'Send STK push' : 'Pay now'}
+                </button>
                 <button disabled={busy === payment.id} onClick={() => run(payment, 'cancel')} className="rounded-lg border border-sage-300 px-3 py-1.5 text-xs disabled:opacity-50">Cancel</button>
               </div>
             </Card>

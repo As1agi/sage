@@ -13,11 +13,13 @@ from payments.service import (
     create_alias,
     dashboard,
     delete_alias,
+    handle_payhero_callback,
     list_aliases,
     list_claims,
     list_payments,
     record_payment,
     record_receipt,
+    request_incoming_payment,
     resolve_claim,
     update_payment,
 )
@@ -76,6 +78,25 @@ def mark_paid(payment_id: int):
     if result["status"] == "error":
         return jsonify(result), 422
     return jsonify(result)
+
+
+@bp.post("/payments/payhero/callback")
+def payhero_callback():
+    result = handle_payhero_callback(_json_body())
+    return jsonify(result)
+
+
+@bp.post("/payments/receive/payhero")
+def receive_payhero():
+    body = _json_body()
+    result = request_incoming_payment(
+        str(body.get("party") or ""),
+        body.get("phone"),
+        body.get("amount"),
+        str(body.get("note") or ""),
+    )
+    status = 200 if result["status"] in {"processing", "recorded"} else 422
+    return jsonify(result), status
 
 
 @bp.get("/aliases")
@@ -172,7 +193,17 @@ def financial_pdf():
 def meta():
     return jsonify(
         {
-            "payhero_connected": bool(os.getenv("PAYHERO_API_KEY", "").strip()),
+            "payhero_connected": bool(
+                (
+                    os.getenv("PAYHERO_API_USERNAME", "").strip()
+                    and os.getenv("PAYHERO_API_PASSWORD", "").strip()
+                )
+                or os.getenv("PAYHERO_AUTH_TOKEN", "").strip()
+                or os.getenv("PAYHERO_API_KEY", "").strip()
+            ),
+            "payhero_channel_configured": bool(os.getenv("PAYHERO_CHANNEL_ID", "").strip()),
+            "payhero_callback_configured": bool(os.getenv("PAYHERO_CALLBACK_URL", "").strip()),
+            "payhero_api_configured": bool(os.getenv("PAYHERO_API_BASE_URL", "").strip()),
             "payments_enabled": True,
         }
     )
