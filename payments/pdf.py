@@ -4,8 +4,8 @@ from datetime import date
 
 from fpdf import FPDF
 
-from payments.db import BUSINESS
-from payments.service import dashboard, list_payments
+from payments.db import BUSINESS, connection
+from payments.service import dashboard
 
 
 def _safe(value: object) -> str:
@@ -19,62 +19,79 @@ def _kes(amount: int) -> str:
 def build_report(period: str) -> bytes:
     period = period if period in {"today", "week", "month"} else "month"
     figures = dashboard(period)
-    lists = list_payments()
+    today = date.today()
+    start = {
+        "today": today,
+        "week": today.fromordinal(today.toordinal() - 6),
+        "month": today.fromordinal(today.toordinal() - 29),
+    }[period]
+    with connection() as conn:
+        received = conn.execute(
+            """
+            SELECT occurred_on, party_name, amount, method, note
+            FROM ledger
+            WHERE direction = 'in' AND occurred_on >= ? AND occurred_on <= ?
+            ORDER BY occurred_on DESC, id DESC
+            """,
+            (start.isoformat(), today.isoformat()),
+        ).fetchall()
+        sent = conn.execute(
+            """
+            SELECT occurred_on, party_name, amount, method, note
+            FROM ledger
+            WHERE direction = 'out' AND occurred_on >= ? AND occurred_on <= ?
+            ORDER BY occurred_on DESC, id DESC
+            """,
+            (start.isoformat(), today.isoformat()),
+        ).fetchall()
     pdf = FPDF()
     pdf.set_auto_page_break(auto=True, margin=16)
     pdf.add_page()
     pdf.set_font("Helvetica", "B", 16)
     pdf.multi_cell(pdf.epw, 9, _safe(BUSINESS["name"]))
     pdf.set_font("Helvetica", size=11)
-    pdf.multi_cell(pdf.epw, 7, _safe(f"Financial report · {figures['label']}"))
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Financial report / Balance sheet · {figures['label']}"))
     pdf.multi_cell(pdf.epw, 7, _safe(f"Prepared {date.today().isoformat()} for {BUSINESS['owner']}"))
     pdf.ln(2)
-    pdf.set_font("Helvetica", size=12)
-    for line in (
-        f"Money in: {_kes(figures['money_in'])}",
-        f"Money out: {_kes(figures['money_out'])}",
-        f"Net: {_kes(figures['net'])}",
-        f"Upcoming payments (not sent): {_kes(figures['upcoming_out'])}",
-    ):
-        pdf.multi_cell(pdf.epw, 8, _safe(line))
-    pdf.ln(2)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.multi_cell(pdf.epw, 8, "Recorded movements")
+    pdf.multi_cell(pdf.epw, 8, "Balance summary")
+    pdf.set_font("Helvetica", size=11)
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Total money received: {_kes(figures['money_in'])}"))
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Total money sent: {_kes(figures['money_out'])}"))
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Net balance: {_kes(figures['net'])}"))
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Upcoming money commitments: {_kes(figures['upcoming_out'])}"))
+    pdf.multi_cell(pdf.epw, 7, _safe(f"Estimated available balance: {_kes(figures['net'] - figures['upcoming_out'])}"))
+    pdf.ln(2)
+
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.multi_cell(pdf.epw, 8, "Money received")
     pdf.set_font("Helvetica", size=10)
-    recent = figures["recent"]
-    if not recent:
-        pdf.multi_cell(pdf.epw, 6, "No recorded movements in this period.")
-    for row in recent:
-        direction = "IN" if row["direction"] == "in" else "OUT"
+    if not received:
+        pdf.multi_cell(pdf.epw, 6, "No money received in this period.")
+    for row in received:
         pdf.multi_cell(
             pdf.epw,
             6,
-            _safe(
-                f"{row['occurred_on']}  {direction}  {_kes(row['amount'])}  {row['party_name']}  ({row['method'] or 'n/a'})"
-            ),
+            _safe(f"{row['occurred_on']}  {_kes(row['amount'])}  from {row['party_name']}  ({row['method'] or 'n/a'})"),
         )
     pdf.ln(2)
+
     pdf.set_font("Helvetica", "B", 12)
-    pdf.multi_cell(pdf.epw, 8, "Upcoming payment instructions")
+    pdf.multi_cell(pdf.epw, 8, "Money sent")
     pdf.set_font("Helvetica", size=10)
-    upcoming = lists["upcoming"]
-    if not upcoming:
-        pdf.multi_cell(pdf.epw, 6, "No upcoming payments.")
-    for row in upcoming:
+    if not sent:
+        pdf.multi_cell(pdf.epw, 6, "No money sent in this period.")
+    for row in sent:
         pdf.multi_cell(
             pdf.epw,
             6,
-            _safe(
-                f"#{row['id']}  {_kes(row['amount'])} to {row['party_name']}  {row['when_label']}  {row['status_label']}"
-                + (f"  · {row['purpose']}" if row.get("purpose") else "")
-            ),
+            _safe(f"{row['occurred_on']}  {_kes(row['amount'])}  to {row['party_name']}  ({row['method'] or 'n/a'})"),
         )
     pdf.ln(4)
     pdf.set_font("Helvetica", size=9)
     pdf.multi_cell(
         pdf.epw,
         5,
-        "PayHero has not been asked to send these payments. "
-        "This PDF is generated from instructions and receipts stored for the demo.",
+        "This balance sheet is generated from money received, money sent, and pending commitments recorded in the ledger.",
     )
     return bytes(pdf.output())

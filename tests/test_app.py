@@ -44,3 +44,10 @@ def test_text_command_pipeline_works_without_gemini():
     assert response.json["command"]["command"] == "list_payments"
     assert "outcome" in response.json
     assert response.json["models"]["command_processing"] == "local"
+
+
+def test_financial_pdf_export():
+    response = app.test_client().get("/api/reports/financial.pdf?period=month")
+    assert response.status_code == 200
+    assert response.content_type == "application/pdf"
+    assert response.data.startswith(b"%PDF")
