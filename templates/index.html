@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>VoiceDesk · Assistant</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="brand-row">
+        <div class="brand-mark" aria-hidden="true">V</div>
+        <div class="brand-copy"><strong>VoiceDesk</strong><span>COMMAND CONSOLE</span></div>
+        <button class="icon-button sidebar-collapse" id="collapseSidebar" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="assistant" type="button" aria-current="page">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4m-4 0h8"/></svg></span>
+          <span class="nav-label">Assistant</span><span class="nav-dot"></span>
+        </button>
+        <button class="nav-item" data-view="payments" type="button">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h3"/></svg></span>
+          <span class="nav-label">Payments</span><span class="nav-soon">Soon</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-footer">
+        <div class="avatar">G</div>
+        <div class="profile-copy"><strong>Gemini pipeline</strong><span>Local development</span></div>
+        <span class="online-indicator" title="App server is running"></span>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-button mobile-menu" id="openSidebar" type="button" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="currentSection">Assistant</strong></div>
+        </div>
+        <div class="topbar-right">
+          <div class="connection-pill" id="connectionPill"><span class="connection-dot"></span><span id="connectionText">Checking Gemini</span></div>
+          <button class="icon-button help-button" id="helpButton" type="button" aria-label="About this prototype" title="About this prototype">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.1 1-1.9 1.3-1.9 2.8M12 17h.01"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="view-panel active" id="assistantView">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow">VOICE-POWERED WORKSPACE</div>
+            <h1>Assistant</h1>
+            <p class="page-subtitle">Speak naturally. Gemini will transcribe your voice and turn it into a structured command.</p>
+          </div>
+          <div class="model-chip"><span class="sparkle">✦</span><span>Powered by Gemini</span></div>
+        </div>
+
+        <section class="record-card">
+          <div class="record-card-top">
+            <div>
+              <div class="section-kicker">NEW VOICE REQUEST</div>
+              <h2>What can I help you with?</h2>
+              <p class="muted">Tap the microphone, say your request, then stop to process it.</p>
+            </div>
+            <div class="record-state" id="recordState"><span class="state-dot"></span><span id="recordStateText">Ready</span></div>
+          </div>
+
+          <div class="recorder-stage" id="recorderStage">
+            <div class="waveform" id="waveform" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <button class="mic-button" id="recordBtn" type="button" aria-label="Start recording">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
+            </button>
+            <div class="record-timer" id="recordingTime">00:00</div>
+            <p class="record-prompt" id="recordPrompt">Press the microphone to start recording</p>
+          </div>
+
+          <div class="record-actions">
+            <button class="button button-quiet" id="clearBtn" type="button" disabled>Clear results</button>
+            <div class="record-actions-right">
+              <span class="privacy-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Temporary audio is deleted after processing</span>
+              <button class="button button-primary" id="stopBtn" type="button" disabled><span class="stop-square"></span> Stop & process</button>
+            </div>
+          </div>
+          <div class="status-line" id="status" role="status" aria-live="polite">Ready when you are.</div>
+        </section>
+
+        <section class="pipeline-strip" aria-label="Processing steps">
+          <div class="pipeline-step" id="stepRecord"><span class="step-number">01</span><span><strong>Record</strong><small>Capture audio</small></span></div>
+          <span class="pipeline-connector"></span>
+          <div class="pipeline-step" id="stepTranscribe"><span class="step-number">02</span><span><strong>Transcribe</strong><small>Audio to text</small></span></div>
+          <span class="pipeline-connector"></span>
+          <div class="pipeline-step" id="stepInterpret"><span class="step-number">03</span><span><strong>Interpret</strong><small>Text to command</small></span></div>
+          <span class="pipeline-connector"></span>
+          <div class="pipeline-step" id="stepResult"><span class="step-number">04</span><span><strong>Review</strong><small>Inspect JSON</small></span></div>
+        </section>
+
+        <section class="results-section" id="resultsSection">
+          <div class="section-heading-row"><div><div class="section-kicker">OUTPUT</div><h2>Request results</h2></div><span class="result-tag" id="resultTag">Waiting for audio</span></div>
+          <div class="results-grid">
+            <article class="result-card transcript-card">
+              <div class="result-card-heading"><div class="result-title-icon transcript-icon">Aa</div><div><h3>Transcript</h3><p>What Gemini heard</p></div><button class="copy-button" data-copy="transcriptOutput" type="button" title="Copy transcript" aria-label="Copy transcript"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></div>
+              <div class="transcript-output placeholder" id="transcriptOutput">Your transcribed words will appear here after recording.</div>
+              <div class="result-meta" id="transcriptMeta">No recording processed</div>
+            </article>
+            <article class="result-card command-card">
+              <div class="result-card-heading"><div class="result-title-icon command-icon">{ }</div><div><h3>Interpreted command</h3><p>Structured output from Gemini</p></div><button class="copy-button" data-copy="commandOutput" type="button" title="Copy JSON" aria-label="Copy JSON"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></div>
+              <div class="command-summary" id="commandSummary"><div class="empty-command-icon">{ }</div><span>Your structured command will appear here.</span></div>
+              <details class="json-details"><summary>View raw JSON</summary><pre id="commandOutput">No command generated yet.</pre></details>
+              <div class="result-meta" id="commandMeta">No command generated</div>
+            </article>
+          </div>
+          <div class="feedback-card" id="feedbackCard" hidden><div class="feedback-icon">✦</div><div><div class="feedback-label">GEMINI UNDERSTOOD</div><p id="feedbackText"></p><small id="clarificationText"></small></div></div>
+          <div class="error-card" id="errorCard" hidden><div class="error-symbol">!</div><div><strong id="errorTitle">Processing failed</strong><p id="errorMessage"></p><small id="errorHint"></small><small class="request-id" id="errorRequestId"></small></div></div>
+        </section>
+
+        <details class="manual-test">
+          <summary><span><strong>Test text without recording</strong><small>Useful while adjusting your command system prompt</small></span><span class="manual-test-arrow">⌄</span></summary>
+          <div class="manual-test-content"><textarea id="manualTranscript" rows="3" placeholder="Example: Find all outstanding jobs for Riverside..."></textarea><div class="manual-test-footer"><span>Runs only the text-to-command stage.</span><button class="button button-secondary" id="testTextBtn" type="button">Process text <span>→</span></button></div></div>
+        </details>
+
+        <footer class="page-footer"><span>VoiceDesk prototype</span><span>Audio → Transcript → Command JSON</span></footer>
+      </section>
+
+      <section class="view-panel payments-view" id="paymentsView" hidden>
+        <div class="page-heading"><div><div class="eyebrow">WORKSPACE</div><h1>Payments</h1><p class="page-subtitle">A space reserved for payment workflows.</p></div><div class="model-chip muted-chip">Not connected</div></div>
+        <div class="coming-soon-card"><div class="coming-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-13 5h3"/></svg></div><div class="eyebrow">COMING LATER</div><h2>Payments are not connected yet</h2><p>For this version, we're focusing on the voice processing pipeline. Payment integrations will be added in a later iteration.</p><button class="button button-secondary" id="backToAssistant" type="button">Back to Assistant</button></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <dialog class="about-dialog" id="aboutDialog"><div class="dialog-head"><strong>About this prototype</strong><button class="icon-button" id="closeAbout" type="button" aria-label="Close">×</button></div><p>This prototype records speech, asks Gemini to transcribe it, then converts the transcript into structured command JSON. It does not execute commands, connect to Collabit, or process payments.</p><button class="button button-primary dialog-ok" id="aboutOk" type="button">Got it</button></dialog>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
