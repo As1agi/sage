@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import base64
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
+from urllib import error as url_error
+from urllib import request as url_request
 
 from payments.db import BUSINESS, HISTORY_STATUSES, UPCOMING_STATUSES, connection
 
@@ -86,6 +90,27 @@ def normalize_phone(value: object) -> Optional[str]:
     if len(digits) == 10 and digits.startswith("0"):
         return digits
     return None
+
+
+def payhero_authorization() -> Optional[str]:
+    token = os.getenv("PAYHERO_AUTH_TOKEN", "").strip()
+    if token:
+        return token if token.lower().startswith("basic ") else f"Basic {token}"
+
+    username = os.getenv("PAYHERO_API_USERNAME", "").strip()
+    password = os.getenv("PAYHERO_API_PASSWORD", "").strip()
+    if username or password:
+        if not username or not password:
+            return None
+        encoded = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+        return f"Basic {encoded}"
+
+    token = os.getenv("PAYHERO_API_KEY", "").strip()
+    if not token:
+        return None
+    if token.lower().startswith("basic "):
+        return token
+    return f"Basic {token}"
 
 
 def parse_when(value: object) -> tuple[str, Optional[str]]:
@@ -188,7 +213,7 @@ def _public_claim(row: Any) -> dict[str, Any]:
 def _get_payment(conn, payment_id: int):
     return conn.execute(
         """
-        SELECT p.*, a.alias AS alias_label
+        SELECT p.*, a.alias AS alias_label, a.phone AS alias_phone
         FROM payments p
         LEFT JOIN aliases a ON a.id = p.alias_id
         WHERE p.id = ?
@@ -610,7 +635,7 @@ def _ensure_outgoing_payment(
 
 
 def _begin_incoming(conn, params: dict[str, Any], transcript: str, source: str) -> dict[str, Any]:
-    payer = str(_first(params, "payer", "party", "recipient", "name", "from") or "").strip()
+    payer = str(_first(params, "payer", "party", "recipient", "name", "from", "from_") or "").strip()
     amount = parse_amount(_first(params, "amount", "value"))
     problem = _amount_problem(amount)
     if not payer:
@@ -1029,11 +1054,25 @@ def apply_command(command: dict[str, Any], transcript: str, source: str = "text"
         return _keyword_or_summary(transcript, _period_from_text(transcript, params.get("period")), "report")
     if name == "list_payments":
         return _keyword_or_summary(transcript, "today", "pending")
+    if name == "request_incoming_payment":
+        return _begin_request_incoming(params)
     if name == "unknown":
         return _unknown(command, transcript)
+    should_initiate = None
     with connection() as conn:
         if name == "schedule_payment":
-            return _begin_schedule(conn, params, transcript, source)
+            outcome = _begin_schedule(conn, params, transcript, source)
+            if (
+                str(_first(params, "when", "date", "scheduled_for") or "").strip().lower()
+                in {"now", "immediately", "sasa", "right now", "today", "leo"}
+                and outcome.get("status") == "awaiting_confirmation"
+                and outcome.get("payment")
+            ):
+                should_initiate = int(outcome["payment"]["id"])
+            else:
+                should_initiate = None
+            if should_initiate is None:
+                return outcome
         if name == "record_incoming":
             return _begin_incoming(conn, params, transcript, source)
         if name == "add_alias":
@@ -1046,6 +1085,8 @@ def apply_command(command: dict[str, Any], transcript: str, source: str = "text"
             if not recipient:
                 recipient = str(_first(params, "recipient", "alias") or "").strip()
             return _correct_rows(conn, _match_open_payments(conn, recipient), params, transcript, source)
+    if should_initiate is not None:
+        return record_payment(should_initiate)
     return _unknown(command, transcript)
 
 
@@ -1384,7 +1425,7 @@ def list_payments() -> dict[str, Any]:
     with connection() as conn:
         upcoming_rows = conn.execute(
             f"""
-            SELECT p.*, a.alias AS alias_label
+            SELECT p.*, a.alias AS alias_label, a.phone AS alias_phone
             FROM payments p LEFT JOIN aliases a ON a.id = p.alias_id
             WHERE p.status IN ({",".join("?" for _ in UPCOMING_STATUSES)})
             ORDER BY COALESCE(p.scheduled_for, p.created_at), p.id
@@ -1443,32 +1484,229 @@ def update_payment(payment_id: int, fields: dict[str, Any]) -> dict[str, Any]:
         return _apply_correction(conn, payment_id, changes, "ui")
 
 
+def _begin_request_incoming(params: dict[str, Any]) -> dict[str, Any]:
+    party = str(_first(params, "party", "payer", "recipient", "name", "from", "from_") or "").strip()
+    amount = _first(params, "amount", "value")
+    phone = _first(params, "phone", "msisdn", "number")
+
+    if party:
+        with connection() as conn:
+            match, options = resolve_alias(party, _load_aliases(conn))
+        if match:
+            party = match["display_name"]
+            if not phone:
+                phone = match.get("phone")
+        elif options:
+            return _outcome(
+                "clarification",
+                f'Multiple customers match "{party}". Add a phone number or choose a more specific customer name.',
+            )
+
+    if not party and not phone:
+        return _outcome("clarification", "Which customer should I request payment from?")
+    if parse_amount(amount) is None:
+        return _outcome("clarification", "How much should I request?")
+
+    if not phone:
+        return _outcome(
+            "clarification",
+            f'Add a phone number for {party or "the customer"} before I send the M-Pesa STK push.',
+        )
+
+    note = str(_first(params, "purpose", "reason", "memo", "note") or "").strip()
+    return request_incoming_payment(party or "Customer", phone, amount, note)
+
+
+def request_incoming_payment(party: str, phone: object, amount: object, note: str = "") -> dict[str, Any]:
+    parsed = parse_amount(amount)
+    problem = _amount_problem(parsed)
+    if problem or parsed is None:
+        return _outcome("error", problem or "Enter an amount greater than zero.")
+
+    normalized_phone = normalize_phone(phone)
+    if not normalized_phone:
+        return _outcome("error", "Enter a valid Kenyan customer phone number, starting with 07 or 254.")
+    if not payhero_authorization():
+        return _outcome(
+            "error",
+            "PayHero is not configured. Add PAYHERO_API_USERNAME and PAYHERO_API_PASSWORD "
+            "(or PAYHERO_AUTH_TOKEN) to .env.",
+        )
+    channel_id = os.getenv("PAYHERO_CHANNEL_ID", "").strip()
+    if not channel_id:
+        return _outcome("error", "PayHero is not configured. Add PAYHERO_CHANNEL_ID to .env.")
+    try:
+        int(channel_id)
+    except ValueError:
+        return _outcome("error", "PAYHERO_CHANNEL_ID must be a numeric channel ID.")
+
+    party_name = str(party or "").strip() or "Customer"
+    with connection() as conn:
+        payment_id = _insert_payment(
+            conn,
+            direction="in",
+            amount=parsed,
+            party_name=party_name,
+            phone=normalized_phone,
+            purpose=note.strip(),
+            status="pending",
+            source="payhero",
+            transcript="",
+            method="M-Pesa",
+        )
+    return record_payment(payment_id)
+
+
 def record_payment(payment_id: int) -> dict[str, Any]:
     with connection() as conn:
         row = _get_payment(conn, payment_id)
         if row is None:
             raise LookupError(payment_id)
         if row["status"] not in {"pending", "scheduled"}:
-            return _outcome("error", "Confirm the payment before marking it paid. PayHero is not connected.")
-        _save_payment(conn, payment_id, status="completed")
-        _close_payment_claims(conn, payment_id, {"action": "record_local"})
-        _insert_ledger(
-            conn,
-            direction="out",
-            amount=int(row["amount"]),
-            party_name=row["party_name"],
-            method=row["method"] or "mpesa",
-            payment_id=payment_id,
-            source="ui",
-            note=row["purpose"] or "Marked paid locally",
-            occurred_on=date.today().isoformat(),
+            return _outcome("error", "That payment can no longer be initiated.")
+
+        authorization = payhero_authorization()
+        channel_id = os.getenv("PAYHERO_CHANNEL_ID", "").strip()
+        callback_url = os.getenv("PAYHERO_CALLBACK_URL", "").strip()
+        if not authorization:
+            return _outcome(
+                "error",
+                "PayHero is not configured. Add PAYHERO_API_USERNAME and PAYHERO_API_PASSWORD "
+                "(or PAYHERO_AUTH_TOKEN) to .env.",
+            )
+        if not channel_id:
+            return _outcome("error", "PayHero is not configured. Add PAYHERO_CHANNEL_ID to .env.")
+        try:
+            channel = int(channel_id)
+        except ValueError:
+            return _outcome("error", "PAYHERO_CHANNEL_ID must be a numeric channel ID.")
+
+        phone = normalize_phone(row["phone"] or row["alias_phone"])
+        if not phone:
+            return _outcome("error", f"Add a valid Kenyan phone number for {row['party_name']} before paying.")
+
+        base_url = os.getenv("PAYHERO_API_BASE_URL", "https://backend.payhero.co.ke").strip().rstrip("/")
+        if base_url.endswith("/api/v2"):
+            base_url = base_url[:-len("/api/v2")]
+        payment_endpoint = f"{base_url}/api/v2/payments"
+        provider_name = os.getenv("PAYHERO_PROVIDER", "m-pesa").strip() or "m-pesa"
+        payload: dict[str, Any] = {
+            "amount": int(row["amount"]),
+            "phone_number": phone,
+            "channel_id": channel,
+            "provider": provider_name,
+            "external_reference": f"voicedesk-payment-{payment_id}",
+            "customer_name": row["party_name"],
+        }
+        if callback_url:
+            payload["callback_url"] = callback_url
+        credential_id = os.getenv("PAYHERO_CREDENTIAL_ID", "").strip()
+        if credential_id:
+            payload["credential_id"] = credential_id
+        try:
+            timeout_seconds = int(os.getenv("PAYHERO_REQUEST_TIMEOUT_SECONDS", "20").strip())
+            if timeout_seconds <= 0:
+                timeout_seconds = 20
+        except ValueError:
+            timeout_seconds = 20
+
+        req = url_request.Request(
+            payment_endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": authorization,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
         )
+        try:
+            with url_request.urlopen(req, timeout=timeout_seconds) as response:
+                raw = response.read().decode("utf-8")
+                provider = json.loads(raw or "{}")
+        except url_error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", errors="replace")
+            try:
+                detail = json.loads(raw)
+            except json.JSONDecodeError:
+                detail = {"message": raw or exc.reason}
+            message = detail.get("message") or detail.get("error") or f"PayHero rejected the request ({exc.code})."
+            _save_payment(conn, payment_id, status="cancelled")
+            return _outcome("error", str(message))
+        except (url_error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            logger.exception("PayHero payment initiation failed")
+            return _outcome("error", f"Could not reach PayHero: {exc}")
+
         payment = _public_payment(_get_payment(conn, payment_id))
+        provider_status = provider.get("status")
+        provider_message = provider.get("message") or "M-Pesa STK push sent. Waiting for confirmation."
+        if provider_status is False:
+            _save_payment(conn, payment_id, status="cancelled")
+            return _outcome("error", str(provider_message))
         return _outcome(
-            "recorded",
-            f"Marked #{payment_id} paid in the books. PayHero was not called.",
+            "processing",
+            str(provider_message),
             payment=payment,
         )
+
+
+def handle_payhero_callback(payload: dict[str, Any]) -> dict[str, Any]:
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+    external_reference = str(
+        data.get("ExternalReference")
+        or data.get("external_reference")
+        or payload.get("external_reference")
+        or ""
+    )
+    prefix = "voicedesk-payment-"
+    if not external_reference.startswith(prefix):
+        return _outcome("ignored", "Callback did not reference a VoiceDesk payment.")
+    try:
+        payment_id = int(external_reference.removeprefix(prefix))
+    except ValueError:
+        return _outcome("ignored", "Callback contained an invalid payment reference.")
+
+    status = str(data.get("Status") or data.get("status") or "").strip().lower()
+    result_code = data.get("ResultCode")
+    if result_code is not None:
+        success = str(result_code) == "0"
+    elif status in {"success", "successful", "completed"}:
+        success = True
+    elif status in {"queued", "pending", "processing"}:
+        success = None
+    elif payload.get("success") is True:
+        success = True
+    else:
+        success = False
+
+    with connection() as conn:
+        row = _get_payment(conn, payment_id)
+        if row is None:
+            return _outcome("ignored", "Payment not found.")
+        if row["status"] == "completed":
+            return _outcome("recorded", "Payment callback was already recorded.")
+        if success is None:
+            return _outcome("processing", "PayHero has queued the payment and is waiting for confirmation.")
+
+        if success:
+            _save_payment(conn, payment_id, status="completed", method="M-Pesa")
+            _close_payment_claims(conn, payment_id, {"action": "payhero_success"})
+            _insert_ledger(
+                conn,
+                direction=str(row["direction"] or "out"),
+                amount=int(row["amount"]),
+                party_name=row["party_name"],
+                method="M-Pesa",
+                payment_id=payment_id,
+                source="payhero",
+                note=row["purpose"] or "Paid with PayHero",
+                occurred_on=date.today().isoformat(),
+            )
+            return _outcome("recorded", "PayHero confirmed the payment.")
+
+        _save_payment(conn, payment_id, status="cancelled")
+        _close_payment_claims(conn, payment_id, {"action": "payhero_failed"})
+        return _outcome("cancelled", "PayHero reported that the payment failed or was cancelled.")
 
 
 def record_receipt(party: str, amount: object, method: str = "M-Pesa", note: str = "", source: str = "payhero_demo") -> dict[str, Any]:

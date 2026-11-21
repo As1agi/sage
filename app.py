@@ -33,13 +33,51 @@ class CommandEntity(BaseModel):
     value: str = Field(description="Exact or normalized value extracted from the transcript")
 
 
+class CommandParameters(BaseModel):
+    """Known command fields. Keep this flat to avoid unsupported dynamic JSON properties."""
+
+    recipient: Optional[str] = None
+    recipient_alias: Optional[str] = None
+    alias: Optional[str] = None
+    party: Optional[str] = None
+    payee: Optional[str] = None
+    payer: Optional[str] = None
+    name: Optional[str] = None
+    amount: Optional[str] = None
+    value: Optional[str] = None
+    purpose: Optional[str] = None
+    reason: Optional[str] = None
+    memo: Optional[str] = None
+    when: Optional[str] = None
+    date: Optional[str] = None
+    scheduled_for: Optional[str] = None
+    period: Optional[str] = None
+    method: Optional[str] = None
+    channel: Optional[str] = None
+    from_: Optional[str] = Field(default=None, alias="from")
+    short_name: Optional[str] = None
+    display_name: Optional[str] = None
+    phone: Optional[str] = None
+    msisdn: Optional[str] = None
+    number: Optional[str] = None
+    payment_id: Optional[int] = None
+    alias_id: Optional[int] = None
+    claim_id: Optional[int] = None
+    action: Optional[str] = None
+    decision: Optional[str] = None
+    new_recipient: Optional[str] = None
+    target: Optional[str] = None
+
+    model_config = {"populate_by_name": True}
+
+
 class CommandPayload(BaseModel):
     """Structured command description only. No command is executed by this app."""
 
     command: str = Field(description="Short snake_case command name; use unknown if unclear")
     intent: str = Field(description="One-sentence description of what the user wants")
-    parameters: dict[str, Any] = Field(
-        default_factory=dict,
+    parameters: CommandParameters = Field(
+        default_factory=CommandParameters,
         description="Named parameters extracted from the transcript; do not invent values",
     )
     entities: list[CommandEntity] = Field(default_factory=list)
@@ -185,6 +223,42 @@ def _provider_hint(exc: Exception) -> tuple[str, int, str]:
 def _local_text_command(transcript: str) -> CommandPayload:
     text = transcript.strip()
     lowered = text.lower()
+
+    if (
+        re.search(r"\b(request|ask)\b.*\b(payment|money|mpesa|stk)\b", lowered)
+        or re.search(r"\b(request|ask)\b.*[0-9]", lowered)
+        or re.search(r"\bstk\s*push\b", lowered)
+    ):
+        amount_match = re.search(r"(?:kes|ksh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)(?:\s*(?:kes|ksh))?", lowered)
+        phone_match = re.search(r"(?:254\d{9}|0\d{9}|(?:7|1)\d{8})", re.sub(r"[ ,\-]", "", lowered))
+        party_match = re.search(r"\b(?:from|by)\s+(.+?)(?:\s+(?:at|phone|number|of|for|via)\b|$)", lowered)
+        if party_match:
+            party = re.sub(r"\b(?:at|phone|number)\b.*$", "", party_match.group(1)).strip(" ,")
+        else:
+            party = None
+        phone = phone_match.group(0) if phone_match else None
+        if phone and phone.startswith("254"):
+            phone = "0" + phone[3:]
+        missing_party = not party and not phone
+        return CommandPayload(
+            command="request_incoming_payment",
+            intent="Request an incoming M-Pesa payment by STK push",
+            parameters={
+                "amount": amount_match.group(1).replace(",", "") if amount_match else None,
+                "party": party,
+                "phone": phone,
+                "method": "M-Pesa",
+            },
+            entities=[],
+            requires_clarification=not bool(amount_match and (party or phone)),
+            clarification_question=(
+                "Which customer and amount should I use?"
+                if not (amount_match and (party or phone))
+                else None
+            ),
+            confidence=0.9 if amount_match and (party or phone) else 0.65,
+            user_feedback="Preparing to send a payment request STK push.",
+        )
 
     if re.search(r"\b(pending|upcoming|unpaid)\b", lowered):
         return CommandPayload(
@@ -769,6 +843,18 @@ def create_app() -> Flask:
                 }
             )
         except PipelineError as exc:
+            if exc.code in {"gemini_service_error", "gemini_rate_limited"}:
+                command = _local_text_command(transcript)
+                outcome = apply_command(command.model_dump(mode="json"), transcript.strip(), "text")
+                return jsonify(
+                    {
+                        "transcript": transcript.strip(),
+                        "command": command.model_dump(mode="json"),
+                        "outcome": outcome,
+                        "models": {"command_processing": "local"},
+                        "request_id": g.request_id,
+                    }
+                )
             return make_error_response(exc, transcript=transcript.strip())
         except Exception as exc:
             logger.exception("Unexpected text processing error; request_id=%s", g.request_id)

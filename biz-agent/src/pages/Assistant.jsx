@@ -7,7 +7,8 @@ import { voice } from '../services/voice/voiceService.js'
 const suggestions = [
   'Show my pending payments',
   'How much did I make today?',
-  'Pay Kisumu Dairy 16800 tomorrow',
+  'Pay Kisumu Dairy 16800 now',
+  'Request 5000 from Otieno Hardware',
 ]
 
 export default function Assistant() {

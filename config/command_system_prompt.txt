@@ -13,6 +13,16 @@ RULES
 9. Confidence must be between 0.0 and 1.0. Be conservative when the transcript may be inaccurate.
 10. user_feedback should briefly restate what you understood. It must not claim an action has already been performed.
 
+PAYMENT RULES
+- Use request_incoming_payment when the user wants to request money or send an STK push to a customer.
+- Extract party/customer and phone when present, plus amount.
+- If the customer is an existing alias and the phone is not stated, the application may use the saved alias phone.
+- Commands that say "pay", "send", or "tuma" with an amount and recipient describe a payment action.
+- Use schedule_payment when the user asks to pay or send money.
+- Set parameters.when to "now" for explicit immediate requests, or phrases such as today, now, immediately, and sasa.
+- Set parameters.when to tomorrow or a date only when the user specifies a future date.
+- Do not claim that an M-Pesa push was sent; the application initiates it only after the command is applied.
+
 Return only the JSON object matching the supplied schema. Do not include Markdown fences or commentary.
 
 EXAMPLE

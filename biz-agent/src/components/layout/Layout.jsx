@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Mic, Home, Wallet as WalletIcon, Boxes as BoxesIcon, MoreHorizontal, LayoutDashboard, Sparkles, Wallet, Boxes, CalendarDays, BarChart3, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Mic, Home, Wallet as WalletIcon, MoreHorizontal, LayoutDashboard, Sparkles, Wallet, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { business as fallbackBusiness } from '../../data/mockData.js'
 import { api } from '../../services/api.js'
 import VoiceSheet from '../assistant/VoiceSheet.jsx'
 
 const nav = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard }, { to: '/assistant', label: 'AI Assistant', icon: Sparkles },
-  { to: '/payments', label: 'Payments', icon: Wallet }, { to: '/inventory', label: 'Inventory', icon: Boxes },
-  { to: '/schedule', label: 'Schedule', icon: CalendarDays }, { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/payments', label: 'Payments', icon: Wallet },
   { to: '/settings', label: 'Settings', icon: Settings } ]
 const notes = ['Payment of KES 16,800 is pending approval', 'Bar soap is out of stock', 'Weekly report is ready']
 
@@ -65,11 +64,11 @@ export default function Layout() {
       </div>
       <button onClick={() => setVoiceOpen(true)} aria-label="Ask Duka AI by voice"
         className="fixed bottom-6 right-6 z-30 hidden h-14 w-14 items-center justify-center rounded-full bg-forest-600 text-white shadow-lg hover:bg-forest-700 lg:flex"><Mic size={24} /></button>
-      <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-end border-t border-sage-200 bg-white px-2 pb-2 pt-1 lg:hidden">
+      <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 items-end border-t border-sage-200 bg-white px-2 pb-2 pt-1 lg:hidden">
         {[['/', 'Home', Home], ['/payments', 'Payments', WalletIcon]].map(([to, l, I]) => (
           <NavLink key={to} to={to} end className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1 text-xs ${isActive ? 'text-forest-600 font-semibold' : 'text-mute'}`}><I size={20} />{l}</NavLink>))}
         <button onClick={() => setVoiceOpen(true)} aria-label="Ask Duka AI by voice" className="-mt-6 mx-auto flex h-14 w-14 flex-col items-center justify-center rounded-full bg-forest-600 text-white shadow-lg ring-4 ring-white"><Mic size={24} /></button>
-        {[['/inventory', 'Stock', BoxesIcon], ['/settings', 'More', MoreHorizontal]].map(([to, l, I]) => (
+        {[['/settings', 'More', MoreHorizontal]].map(([to, l, I]) => (
           <NavLink key={to} to={to} className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1 text-xs ${isActive ? 'text-forest-600 font-semibold' : 'text-mute'}`}><I size={20} />{l}</NavLink>))}
       </nav>
       <VoiceSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />
