@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -14,6 +15,8 @@ from google.genai import types
 from pydantic import BaseModel, Field, ValidationError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
+
+from payments.service import apply_command
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -179,8 +182,120 @@ def _provider_hint(exc: Exception) -> tuple[str, int, str]:
     return "gemini_request_failed", 502, "Check the server log for the provider exception and request ID."
 
 
+def _local_text_command(transcript: str) -> CommandPayload:
+    text = transcript.strip()
+    lowered = text.lower()
+
+    if re.search(r"\b(pending|upcoming|unpaid)\b", lowered):
+        return CommandPayload(
+            command="list_payments",
+            intent="List pending or upcoming payments",
+            parameters={},
+            entities=[],
+            requires_clarification=False,
+            confidence=0.95,
+            user_feedback="Showing pending payments.",
+        )
+    if re.search(r"\b(report|pdf)\b", lowered):
+        period = "month"
+        if re.search(r"\btoday\b", lowered):
+            period = "today"
+        elif re.search(r"\bweek|7 days\b", lowered):
+            period = "week"
+        return CommandPayload(
+            command="generate_report",
+            intent="Generate a financial report",
+            parameters={"period": period},
+            entities=[],
+            requires_clarification=False,
+            confidence=0.9,
+            user_feedback=f"Generating the {period} financial report.",
+        )
+    if re.search(r"\b(how much|made|earned|sales|revenue|profit|spent|expense|money)\b", lowered):
+        period = "today"
+        if re.search(r"\bmonth|30 days\b", lowered):
+            period = "month"
+        elif re.search(r"\bweek|7 days\b", lowered):
+            period = "week"
+        return CommandPayload(
+            command="summarize",
+            intent="Summarize business finances",
+            parameters={"period": period},
+            entities=[],
+            requires_clarification=False,
+            confidence=0.95,
+            user_feedback=f"Summarizing the {period} financial position.",
+        )
+    if re.search(r"\b(cancel|stop)\b.*\b(payment|pay)\b|\b(cancel|stop)\s+\w+", lowered):
+        recipient = re.sub(r"^(cancel|stop)\b", "", lowered).strip()
+        recipient = re.sub(r"\b(payment|pay)\b", "", recipient).strip()
+        return CommandPayload(
+            command="cancel_payment",
+            intent="Cancel an upcoming payment",
+            parameters={"recipient": recipient} if recipient else {},
+            entities=[],
+            requires_clarification=not bool(recipient),
+            clarification_question="Which payment should I cancel?" if not recipient else None,
+            confidence=0.9 if recipient else 0.7,
+            user_feedback="Cancelling the matching payment.",
+        )
+    if re.search(r"\b(pay|send|tuma)\b", lowered):
+        amount_match = re.search(r"(?:kes|ksh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)(?:\s*(?:kes|ksh))?", lowered)
+        amount = amount_match.group(1).replace(",", "") if amount_match else None
+        when = "tomorrow" if re.search(r"\btomorrow|kesho\b", lowered) else (
+            "today" if re.search(r"\btoday|leo\b", lowered) else "now"
+        )
+        recipient = re.sub(r"\b(pay|send|tuma|to|kes|ksh)\b", " ", lowered)
+        if amount_match:
+            recipient = recipient.replace(amount_match.group(1), " ")
+        recipient = re.sub(r"\b(tomorrow|kesho|today|leo|now)\b", " ", recipient)
+        recipient = re.sub(r"\s+", " ", recipient).strip(" ,")
+        return CommandPayload(
+            command="schedule_payment",
+            intent="Schedule or prepare a payment",
+            parameters={
+                "recipient": recipient or None,
+                "amount": amount,
+                "when": when,
+            },
+            entities=[],
+            requires_clarification=not bool(recipient and amount),
+            clarification_question=None if recipient and amount else "Which recipient and amount should I use?",
+            confidence=0.85 if recipient and amount else 0.65,
+            user_feedback="Preparing the payment command.",
+        )
+    if re.search(r"\b(received|record.*sale|income|payment received)\b", lowered):
+        amount_match = re.search(r"(?:kes|ksh)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)", lowered)
+        party_match = re.search(r"(?:from|by)\s+(.+?)(?:\s+(?:of|for|via)\b|$)", lowered)
+        return CommandPayload(
+            command="record_incoming",
+            intent="Record an incoming payment",
+            parameters={
+                "amount": amount_match.group(1).replace(",", "") if amount_match else None,
+                "party": party_match.group(1).strip() if party_match else None,
+            },
+            entities=[],
+            requires_clarification=False,
+            confidence=0.8,
+            user_feedback="Recording the incoming payment.",
+        )
+
+    return CommandPayload(
+        command="unknown",
+        intent="General assistant request",
+        parameters={},
+        entities=[],
+        requires_clarification=False,
+        confidence=0.5,
+        user_feedback="I can show payments, summarize sales or expenses, schedule a payment, or generate a report.",
+    )
+
+
 def create_app() -> Flask:
     app = Flask(__name__, template_folder="templates", static_folder="static")
+    from payments.routes import bp as payments_bp
+
+    app.register_blueprint(payments_bp)
 
     try:
         max_audio_mb = max(1, int(os.getenv("MAX_AUDIO_MB", "20")))
@@ -473,6 +588,38 @@ def create_app() -> Flask:
 
     @app.get("/")
     def index():
+        frontend_dist = BASE_DIR / "biz-agent" / "dist"
+        frontend_index = frontend_dist / "index.html"
+        if frontend_index.is_file():
+            return send_from_directory(frontend_dist, "index.html")
+        return render_template("index.html")
+
+    @app.get("/assets/<path:filename>")
+    def frontend_assets(filename: str):
+        return send_from_directory(BASE_DIR / "biz-agent" / "dist" / "assets", filename)
+
+    @app.get("/biz-agent/")
+    @app.get("/biz-agent/<path:path>")
+    def biz_agent(path: str = ""):
+        frontend_dist = BASE_DIR / "biz-agent" / "dist"
+        frontend_index = frontend_dist / "index.html"
+        if not frontend_index.is_file():
+            return render_template("index.html")
+        candidate = frontend_dist / path
+        if path and candidate.is_file():
+            return send_from_directory(frontend_dist, path)
+        return send_from_directory(frontend_dist, "index.html")
+
+    @app.get("/assistant")
+    @app.get("/payments")
+    @app.get("/inventory")
+    @app.get("/schedule")
+    @app.get("/reports")
+    @app.get("/settings")
+    def frontend_routes():
+        frontend_index = BASE_DIR / "biz-agent" / "dist" / "index.html"
+        if frontend_index.is_file():
+            return send_from_directory(BASE_DIR / "biz-agent" / "dist", "index.html")
         return render_template("index.html")
 
     @app.get("/health")
@@ -485,7 +632,7 @@ def create_app() -> Flask:
                 "transcription_model": transcription_model,
                 "transcription_fallback_model": transcription_fallback_model,
                 "command_model": command_model,
-                "payments_enabled": False,
+                "payments_enabled": True,
             }
         )
 
@@ -540,10 +687,12 @@ def create_app() -> Flask:
             except PipelineError as exc:
                 return make_error_response(exc, transcript=transcript)
 
+            outcome = apply_command(command.model_dump(mode="json"), transcript, "audio")
             return jsonify(
                 {
                     "transcript": transcript,
                     "command": command.model_dump(mode="json"),
+                    "outcome": outcome,
                     "models": {
                         "transcription": transcription_used,
                         "command_processing": command_model,
@@ -594,11 +743,6 @@ def create_app() -> Flask:
 
     @app.post("/api/process-text")
     def process_text():
-        try:
-            gemini_client = require_client()
-        except PipelineError as exc:
-            return make_error_response(exc)
-
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             return jsonify({"error": "Send a JSON object containing 'transcript'.", "stage": "input_validation"}), 400
@@ -607,12 +751,20 @@ def create_app() -> Flask:
             return jsonify({"error": "Provide a non-empty 'transcript' string.", "stage": "input_validation"}), 400
 
         try:
-            command = parse_transcript(gemini_client, transcript)
+            gemini_client = client
+            if gemini_client is None:
+                command = _local_text_command(transcript)
+                command_processing = "local"
+            else:
+                command = parse_transcript(gemini_client, transcript)
+                command_processing = command_model
+            outcome = apply_command(command.model_dump(mode="json"), transcript.strip(), "text")
             return jsonify(
                 {
                     "transcript": transcript.strip(),
                     "command": command.model_dump(mode="json"),
-                    "models": {"command_processing": command_model},
+                    "outcome": outcome,
+                    "models": {"command_processing": command_processing},
                     "request_id": g.request_id,
                 }
             )

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Mic, Home, Wallet as WalletIcon, Boxes as BoxesIcon, MoreHorizontal, LayoutDashboard, Sparkles, Wallet, Boxes, CalendarDays, BarChart3, Settings, Menu, X, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { business } from '../../data/mockData.js'
+import { business as fallbackBusiness } from '../../data/mockData.js'
+import { api } from '../../services/api.js'
 import VoiceSheet from '../assistant/VoiceSheet.jsx'
 
 const nav = [
@@ -28,6 +29,8 @@ export default function Layout() {
   const [mobile, setMobile] = useState(false)
   const [bell, setBell] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [business, setBusiness] = useState(fallbackBusiness)
+  useEffect(() => { api('/api/business').then(setBusiness).catch(() => {}) }, [])
   return (
     <div className="flex min-h-screen">
       <aside className={`hidden lg:flex flex-col bg-forest-800 transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-60'}`}>
