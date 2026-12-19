@@ -1,3 +1,5 @@
+### SUBMISSION FOR EGERTON UNIVERSIRTY X PAYHERO HACKATHON 
+
 # VoiceDesk / Duka AI — Gemini Business Agent
 
 A Flask application that serves the Biz Agent React frontend and connects Gemini voice/text interpretation to the local payments ledger. Browser audio is transcribed with Gemini and the resulting command is executed through the payments service. PayHero integration status is exposed by the API.
